@@ -95,7 +95,7 @@ table{width:100%;border-collapse:collapse}
 th{font-size:13px!important;font-weight:600;color:var(--text3);text-align:left;padding:13px 14px!important;border-bottom:1px solid var(--border);text-transform:none!important;letter-spacing:0!important}
 td{font-size:14.5px;padding:13px 14px;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums}
 tbody tr:last-child td{border-bottom:none}#view-table tbody tr:hover td{background:#f8faf7}
-.c-client{font-weight:600}
+.c-client{font-weight:600}.tel{display:block;width:fit-content;font:500 14px/1.6 var(--body,inherit);color:var(--text2);white-space:nowrap}.day-ev-header .tel,#cmt-sub .tel{display:inline-block}@media(min-width:821px) and (max-width:1400px){td.c-client .tel{font-size:12.5px;letter-spacing:-.02em}#view-table :is(th,td){padding-left:6px;padding-right:6px}}
 .moment{display:inline-flex;align-items:center;gap:5px;font-size:13.5px;color:var(--text2);white-space:nowrap}.moment .i{color:#a87a2b}
 .empty-state{padding:54px 20px;text-align:center;color:var(--text2)}.empty-ico{font-size:34px;color:var(--brass);margin-bottom:8px}
 .chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:3px 10px;border-radius:7px;white-space:nowrap}
@@ -402,6 +402,7 @@ tbody tr:last-child td{border-bottom:none}#view-table tbody tr:hover td{backgrou
     <p class="modal-sub" id="msub">Renseigner les informations de la réservation</p>
     <div class="field"><label for="f-m">Mallette</label><select id="f-m"></select></div>
     <div class="field"><label for="f-client">Client / Groupe</label><input type="text" id="f-client" placeholder="Nom du client ou groupe…"></div>
+    <div class="field"><label for="f-tel">Téléphone du client</label><input type="tel" id="f-tel" maxlength="25" autocomplete="off" placeholder="Ex : 06 12 34 56 78"></div>
     <div class="field"><label for="f-participants">Nombre de participants</label>
       <input type="number" id="f-participants" min="1" max="99" placeholder="Ex : 4" style="width:100%;height:38px;padding:0 12px;border:1px solid var(--border);border-radius:var(--radius);background:var(--card);color:var(--text);font-size:13px;outline:none">
     </div>
@@ -703,8 +704,11 @@ async function attempt(action,ok){
 
 // Une fiche incomplète ou mal remplie ne doit pas bloquer toute la page.
 const isDate=s=>/^\d{4}-\d{2}-\d{2}$/.test(s||''),isTime=s=>/^\d{2}:\d{2}$/.test(s||'');
+const digits=s=>String(s||'').replace(/\D/g,'');
+// Numéro cliquable : un appui lance l'appel sur téléphone.
+function telLink(d){return d.tel?`<a class="tel" href="tel:${esc(d.tel.replace(/[^\d+]/g,''))}" onclick="event.stopPropagation()">${esc(d.tel)}</a>`:'';}
 function clean(id,d){
-  return{...d,id,idx:[0,1,2,3].includes(+d.idx)?+d.idx:0,client:String(d.client||'Sans nom'),note:String(d.note||''),
+  return{...d,id,idx:[0,1,2,3].includes(+d.idx)?+d.idx:0,client:String(d.client||'Sans nom'),tel:String(d.tel||''),note:String(d.note||''),
     participants:parseInt(d.participants)||null,
     dep:isDate(d.dep)?d.dep:'',ret:isDate(d.ret)?d.ret:null,depTime:isTime(d.depTime)?d.depTime:null,retTime:isTime(d.retTime)?d.retTime:null,
     status:MSTATUS[d.status]?d.status:'reserve',partnerStatus:PSTATUS[d.partnerStatus]?d.partnerStatus:'',
@@ -846,7 +850,7 @@ function getRows(){
     const nm=names[d.idx]||'';
     const cmts=(d.comments||[]).map(c=>c.text||'').join(' ');
     if(fMo&&(momentOf(d)||'none')!==fMo)return false;
-    if(q&&![d.client,nm,d.note||'',cmts].some(s=>s.toLowerCase().includes(q)))return false;
+    if(q&&![d.client,nm,d.note||'',cmts,d.tel].some(s=>s.toLowerCase().includes(q))&&!(/^[\d\s.+-]{3,}$/.test(q)&&digits(q)&&digits(d.tel).includes(digits(q))))return false;
     if(fM!==''&&d.idx!=fM)return false;
     if(fS&&d.status!==fS)return false;
     if(fP&&d.partnerStatus!==fP)return false;
@@ -873,7 +877,7 @@ function renderTable(){
     const mo=momentOf(d);
     return`<tr>
       <td data-l="Mallette" style="font-weight:500;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><span class="swatch" style="background:var(--case${d.idx})"></span>${esc(names[d.idx])}</td>
-      <td class="c-client" data-l="Client">${esc(d.client)}</td>
+      <td class="c-client" data-l="Client">${esc(d.client)}${telLink(d)}</td>
       <td data-l="Participants" style="text-align:center;font-weight:600;color:${d.participants?'var(--amber-text)':'var(--text3)'}">${d.participants||'—'}</td>
       <td data-l="Départ"><span>${fdate(d.dep)}${mo?`<br><span class="moment">${MOMENTS[mo].ico} ${d.depTime?d.depTime+" · ":""}${MOMENTS[mo].l}</span>`:''}</span></td>
       <td data-l="Retour prévu"><span>${fdate(d.ret,d.retTime)}</span></td>
@@ -1005,7 +1009,7 @@ function renderCal(){
         const nb=(ev.comments||[]).length;
         return`<div class="day-event ${cc}" style="--m:var(--case${ev.idx})" onclick="openCmt('${ev.id}')">
           <div class="day-ev-header">
-            <span class="day-ev-client">${esc(ev.client)}</span>
+            <span class="day-ev-client">${esc(ev.client)}</span>${telLink(ev)}
             ${ev.participants?`<span class="day-ev-mal">${ic('users')} ${ev.participants}</span>`:''}
             <span class="day-ev-mal">${esc(names[ev.idx]||'')}</span>
             <span class="chip ${ev.status}">${MSTATUS[ev.status]}</span>
@@ -1063,7 +1067,7 @@ function openModal(mi){
   document.getElementById('mh').textContent='Nouvelle réservation';
   document.getElementById('msub').textContent='Renseigner les informations';
   document.getElementById('f-m').value=mi!==undefined?mi:(filterM!==null?filterM:0);
-  document.getElementById('f-client').value='';
+  document.getElementById('f-client').value='';document.getElementById('f-tel').value='';
   document.getElementById('f-participants').value='';
   document.getElementById('f-dep').value=today();
   document.getElementById('f-dep-time').value='';
@@ -1083,7 +1087,7 @@ function editEntry(id){
   document.getElementById('mh').textContent='Modifier la réservation';
   document.getElementById('msub').textContent=`${d.client}`;
   document.getElementById('f-m').value=d.idx;
-  document.getElementById('f-client').value=d.client;
+  document.getElementById('f-client').value=d.client;document.getElementById('f-tel').value=d.tel;
   document.getElementById('f-participants').value=d.participants||'';
   document.getElementById('f-dep').value=d.dep;
   document.getElementById('f-dep-time').value=d.depTime||'';
@@ -1103,7 +1107,7 @@ async function save(){
   if(returnBeforeDep(f)){toast('Le retour est prévu avant le départ.',true);return;}
   const c=findConflicts(f,editId);
   if(c.length&&!confirm(`La mallette « ${names[f.idx]} » est déjà prise : ${conflictText(c)}.\n\nEnregistrer quand même ?`))return;
-  const entry={...f,client,
+  const entry={...f,client,tel:document.getElementById('f-tel').value.trim(),
     participants:parseInt(document.getElementById('f-participants').value)||null,
     partnerStatus:document.getElementById('f-pstat').value||'',
     note:document.getElementById('f-note').value.trim()
@@ -1147,7 +1151,7 @@ async function savePartner(){
 function openCmt(id){
   cmtId=id;
   const d=data.find(x=>x.id===id);if(!d)return;
-  document.getElementById('cmt-sub').textContent=`${d.client} — ${names[d.idx]}`;
+  document.getElementById('cmt-sub').innerHTML=`${esc(d.client)} — ${esc(names[d.idx])} ${telLink(d)}`;
   renderCmts(d);
   document.getElementById('nc-type').value='info';
   document.getElementById('nc-who').value='me';
@@ -1392,12 +1396,12 @@ function doExport(){
   if(exFmt==='csv')exportCSV(rows);else exportPDF(rows);
 }
 function exportCSV(rows){
-  const header=['Mallette','Client/Groupe','Participants','Date départ','Heure retrait','Moment','Date retour','Heure retour','Statut','Statut activité','Note','Nb commentaires'];
+  const header=['Mallette','Client/Groupe','Téléphone','Participants','Date départ','Heure retrait','Moment','Date retour','Heure retour','Statut','Statut activité','Note','Nb commentaires'];
   const MSTL={reserve:'Réservé',parti:'Sorti',retour:'Retourné',annule:'Annulé'};
   const PSTL={en_activite:'En activité',fini:'Fini'};
   const ec=v=>{if(!v&&v!==0)return'';let s=String(v);if(/^[=+\-@]/.test(s)&&!/^[+\-]?[\d\s.]+$/.test(s))s="'"+s;return s.includes(';')||s.includes('"')||s.includes('\n')?`"${s.replace(/"/g,'""')}"`:''+s;};
   const lines=[header.join(';'),...rows.map(d=>[
-    names[d.idx]||'',d.client,d.participants||'',d.dep||'',d.depTime||'',momentOf(d)?MOMENTS[momentOf(d)].l:'',d.ret||'',d.retTime||'',
+    names[d.idx]||'',d.client,d.tel,d.participants||'',d.dep||'',d.depTime||'',momentOf(d)?MOMENTS[momentOf(d)].l:'',d.ret||'',d.retTime||'',
     MSTL[d.status]||d.status,d.partnerStatus?PSTL[d.partnerStatus]||'':'',d.note||'',(d.comments||[]).length
   ].map(ec).join(';'))];
   const blob=new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
@@ -1424,7 +1428,7 @@ function exportPDF(rows){
       const al=(d.comments||[]).filter(c=>c.type==='problem').length;
       return`<tr style="background:${i%2===0?'#f9fafb':'#fff'}">
         <td style="padding:7px 9px;font-size:12px;font-weight:600">${esc(names[d.idx]||'')}</td>
-        <td style="padding:7px 9px;font-size:13px;font-weight:600">${esc(d.client)}</td>
+        <td style="padding:7px 9px;font-size:13px;font-weight:600">${esc(d.client)}${d.tel?`<br><span style="font-weight:400">${esc(d.tel)}</span>`:''}</td>
         <td style="padding:7px 9px;font-size:12px;text-align:center">${d.participants||'—'}</td>
         <td style="padding:7px 9px;font-size:12px">${fd(d.dep,depWhen(d))}</td>
         <td style="padding:7px 9px;font-size:12px">${fd(d.ret,d.retTime)}</td>
